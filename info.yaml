@@ -7,7 +7,7 @@ project:
   discord:      ""
   description:  "Hybrid Reconfigurable Protocol Fabric on IHP 130nm CMOS5L (ihp-sg13cmos5l, 8x4 tiles, Jane Street Protocol Emulator ASIC Competition): Dual Hard Protocol Bit Engines (16.16 DPLL-NCO, 8-entry TX/RX LUTs, bit stuffer, unified 1-32b CRC, 16x32 FIFOs, Auto-DMA), 4-Walker 64-bit Graph/Token Control Plane with 8-slot Token CAM, 4x4 Acyclic-DAG LUT4-FF eFPGA with 1-cycle Col-3 Partial Reconfiguration, and 2KB Hard SRAM (RM_IHPSG13_1P_256x64_c2_bm_bist)."
   language:     "Verilog"
-  clock_hz: 30000000
+  clock_hz: 25000000
 
   # Tile size on IHP SG13CMOS5L (ttihp27a): 8x4 = 1724.16 um x 710.64 um (1.225 mm^2)
   tiles: "8x4"
