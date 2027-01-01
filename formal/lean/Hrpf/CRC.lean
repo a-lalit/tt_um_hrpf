@@ -30,6 +30,9 @@ def toBitsLSB (val : Nat) (n : Nat) : List Bool :=
 def toBitsMSB (val : Nat) (n : Nat) : List Bool :=
   (List.range n).map (fun i => ((val >>> (n - 1 - i)) &&& 1) == 1)
 
+set_option maxRecDepth 100000
+set_option maxHeartbeats 800000
+
 /-- Goldfish-Audited USB CRC-5 Proof:
     poly = 0x14 (reflected 0x05), init = 0x1F, 11-bit payload 0x710,
     transmitted inverted 5-bit FCS -> RX final residue is EXACTLY 0x06 (NOT 0x0C!). -/

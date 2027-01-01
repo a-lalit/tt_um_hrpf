@@ -26,9 +26,7 @@ def destuffOnes (stuffLen : Nat) (run : Nat) : List Bool → List Bool
   | b :: bs =>
     if b then
       if run + 1 = stuffLen then
-        match bs with
-        | [] => [true]
-        | _ :: rest => true :: destuffOnes stuffLen 0 rest
+        true :: destuffOnes stuffLen 0 bs.tail
       else
         true :: destuffOnes stuffLen (run + 1) bs
     else
@@ -46,7 +44,7 @@ theorem bitstuff_ones_roundtrip (stuffLen : Nat) (run : Nat) (bits : List Bool) 
       exact congrArg (List.cons false) (ih 0)
     | true =>
       by_cases h : run + 1 = stuffLen
-      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte]
+      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte, List.tail_cons]
         exact congrArg (List.cons true) (ih 0)
       · simp only [stuffOnes, destuffOnes, h, ↓reduceIte]
         exact congrArg (List.cons true) (ih (run + 1))
