@@ -74,8 +74,9 @@ module hrpf_token_mailbox (
     reg [2:0] cons_slot_idx [0:3];
     reg [7:0] prod_alloc_mask;
     reg [2:0] prod_slot_idx [0:3];
+    reg [3:0] next_bmask_arr [0:7];
 
-    integer w, s;
+    integer cw, cs;
     reg [3:0] w_tag;
     reg       found;
     reg       is_bcast;
@@ -88,36 +89,36 @@ module hrpf_token_mailbox (
         tok_match         = 4'd0;
         cons_payload_flat = 64'd0;
 
-        for (w = 0; w < 4; w = w + 1) begin
-            cons_slot_idx[w] = 3'd0;
-            prod_slot_idx[w] = 3'd0;
+        for (cw = 0; cw < 4; cw = cw + 1) begin
+            cons_slot_idx[cw] = 3'd0;
+            prod_slot_idx[cw] = 3'd0;
         end
 
         // 1. Match & Consume arbitration (W0 > W1 > W2 > W3)
-        for (w = 0; w < 4; w = w + 1) begin
-            w_tag = cons_tag_flat[w*4 +: 4];
+        for (cw = 0; cw < 4; cw = cw + 1) begin
+            w_tag = cons_tag_flat[cw*4 +: 4];
             found = 1'b0;
-            for (s = 0; s < 8; s = s + 1) begin
-                is_bcast = bcast_en && (slot_tag[s] == 4'hF);
-                if (!found && slot_valid[s] && (slot_tag[s] == w_tag)) begin
+            for (cs = 0; cs < 8; cs = cs + 1) begin
+                is_bcast = bcast_en && (slot_tag[cs] == 4'hF);
+                if (!found && slot_valid[cs] && (slot_tag[cs] == w_tag)) begin
                     if (is_bcast) begin
-                        if (slot_bmask[s][w]) begin
-                            tok_match[w] = 1'b1;
-                            if (cons_req[w]) begin
+                        if (slot_bmask[cs][cw]) begin
+                            tok_match[cw] = 1'b1;
+                            if (cons_req[cw]) begin
                                 found            = 1'b1;
-                                cons_gnt[w]      = 1'b1;
-                                cons_slot_idx[w] = s[2:0];
-                                cons_payload_flat[w*16 +: 16] = slot_payload[s];
+                                cons_gnt[cw]     = 1'b1;
+                                cons_slot_idx[cw] = cs[2:0];
+                                cons_payload_flat[cw*16 +: 16] = slot_payload[cs];
                             end
                         end
-                    end else if (!cons_claimed_mask[s]) begin
-                        tok_match[w] = 1'b1;
-                        if (cons_req[w]) begin
-                            found                = 1'b1;
-                            cons_gnt[w]          = 1'b1;
-                            cons_slot_idx[w]     = s[2:0];
-                            cons_claimed_mask[s] = 1'b1;
-                            cons_payload_flat[w*16 +: 16] = slot_payload[s];
+                    end else if (!cons_claimed_mask[cs]) begin
+                        tok_match[cw] = 1'b1;
+                        if (cons_req[cw]) begin
+                            found                 = 1'b1;
+                            cons_gnt[cw]          = 1'b1;
+                            cons_slot_idx[cw]     = cs[2:0];
+                            cons_claimed_mask[cs] = 1'b1;
+                            cons_payload_flat[cw*16 +: 16] = slot_payload[cs];
                         end
                     end
                 end
@@ -125,69 +126,73 @@ module hrpf_token_mailbox (
         end
 
         // 2. Produce free-slot allocation (W0 > W1 > W2 > W3)
-        for (w = 0; w < 4; w = w + 1) begin
+        for (cw = 0; cw < 4; cw = cw + 1) begin
             found = 1'b0;
-            if (prod_req[w]) begin
-                for (s = 0; s < 8; s = s + 1) begin
-                    if (!found && !prod_alloc_mask[s]) begin
-                        found              = 1'b1;
-                        prod_gnt[w]        = 1'b1;
-                        prod_slot_idx[w]   = s[2:0];
-                        prod_alloc_mask[s] = 1'b1;
+            if (prod_req[cw]) begin
+                for (cs = 0; cs < 8; cs = cs + 1) begin
+                    if (!found && !prod_alloc_mask[cs]) begin
+                        found               = 1'b1;
+                        prod_gnt[cw]        = 1'b1;
+                        prod_slot_idx[cw]   = cs[2:0];
+                        prod_alloc_mask[cs] = 1'b1;
                     end
+                end
+            end
+        end
+
+        // 3. Pre-compute next broadcast mask per slot combinationally
+        for (cs = 0; cs < 8; cs = cs + 1) begin
+            next_bmask_arr[cs] = slot_bmask[cs];
+            for (cw = 0; cw < 4; cw = cw + 1) begin
+                if (cons_gnt[cw] && (cons_slot_idx[cw] == cs[2:0])) begin
+                    next_bmask_arr[cs][cw] = 1'b0;
                 end
             end
         end
     end
 
-    // Synchronous state update
-    reg [3:0] next_bmask;
+    // Synchronous state update (dedicated loop variables to prevent Yosys multi-driver)
+    integer sw, ss;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            for (s = 0; s < 8; s = s + 1) begin
-                slot_valid[s]   <= 1'b0;
-                slot_tag[s]     <= 4'd0;
-                slot_src[s]     <= 2'd0;
-                slot_payload[s] <= 16'd0;
-                slot_bmask[s]   <= 4'd0;
+            for (ss = 0; ss < 8; ss = ss + 1) begin
+                slot_valid[ss]   <= 1'b0;
+                slot_tag[ss]     <= 4'd0;
+                slot_src[ss]     <= 2'd0;
+                slot_payload[ss] <= 16'd0;
+                slot_bmask[ss]   <= 4'd0;
             end
         end else if (clear) begin
-            for (s = 0; s < 8; s = s + 1) begin
-                slot_valid[s]   <= 1'b0;
-                slot_tag[s]     <= 4'd0;
-                slot_src[s]     <= 2'd0;
-                slot_payload[s] <= 16'd0;
-                slot_bmask[s]   <= 4'd0;
+            for (ss = 0; ss < 8; ss = ss + 1) begin
+                slot_valid[ss]   <= 1'b0;
+                slot_tag[ss]     <= 4'd0;
+                slot_src[ss]     <= 2'd0;
+                slot_payload[ss] <= 16'd0;
+                slot_bmask[ss]   <= 4'd0;
             end
         end else begin
             // Apply consumptions first
-            for (s = 0; s < 8; s = s + 1) begin
-                if (slot_valid[s]) begin
-                    if (bcast_en && (slot_tag[s] == 4'hF)) begin
-                        next_bmask = slot_bmask[s];
-                        for (w = 0; w < 4; w = w + 1) begin
-                            if (cons_gnt[w] && (cons_slot_idx[w] == s[2:0])) begin
-                                next_bmask[w] = 1'b0;
-                            end
+            for (ss = 0; ss < 8; ss = ss + 1) begin
+                if (slot_valid[ss]) begin
+                    if (bcast_en && (slot_tag[ss] == 4'hF)) begin
+                        slot_bmask[ss] <= next_bmask_arr[ss];
+                        if (next_bmask_arr[ss] == 4'd0) begin
+                            slot_valid[ss] <= 1'b0;
                         end
-                        slot_bmask[s] <= next_bmask;
-                        if (next_bmask == 4'd0) begin
-                            slot_valid[s] <= 1'b0;
-                        end
-                    end else if (cons_claimed_mask[s]) begin
-                        slot_valid[s] <= 1'b0;
+                    end else if (cons_claimed_mask[ss]) begin
+                        slot_valid[ss] <= 1'b0;
                     end
                 end
             end
 
             // Apply productions to previously-free slots
-            for (w = 0; w < 4; w = w + 1) begin
-                if (prod_gnt[w]) begin
-                    slot_valid[prod_slot_idx[w]]   <= 1'b1;
-                    slot_tag[prod_slot_idx[w]]     <= prod_tag_flat[w*4 +: 4];
-                    slot_src[prod_slot_idx[w]]     <= w[1:0];
-                    slot_payload[prod_slot_idx[w]] <= prod_payload_flat[w*16 +: 16];
-                    slot_bmask[prod_slot_idx[w]]   <= (barrier_mask == 4'd0) ? 4'hF : barrier_mask;
+            for (sw = 0; sw < 4; sw = sw + 1) begin
+                if (prod_gnt[sw]) begin
+                    slot_valid[prod_slot_idx[sw]]   <= 1'b1;
+                    slot_tag[prod_slot_idx[sw]]     <= prod_tag_flat[sw*4 +: 4];
+                    slot_src[prod_slot_idx[sw]]     <= sw[1:0];
+                    slot_payload[prod_slot_idx[sw]] <= prod_payload_flat[sw*16 +: 16];
+                    slot_bmask[prod_slot_idx[sw]]   <= (barrier_mask == 4'd0) ? 4'hF : barrier_mask;
                 end
             end
         end

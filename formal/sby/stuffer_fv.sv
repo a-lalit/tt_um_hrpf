@@ -15,13 +15,16 @@ module hrpf_stuffer_fv (
     always @(*) begin
         if (!f_past_valid) assume(!rst_n);
         else               assume(rst_n);
-        // Keep config stable during a frame
+        assume(stuff_len >= 3'd1 && stuff_len <= 3'd7);
+    end
+
+    // Keep config stable during a frame ($past must be inside clocked block)
+    always @(posedge clk) begin
         if (f_past_valid && $past(rst_n)) begin
             assume($stable(stuff_en));
             assume($stable(stuff_len));
             assume($stable(stuff_both_pol));
         end
-        assume(stuff_len >= 3'd1 && stuff_len <= 3'd7);
     end
 
     wire       stall_osr;

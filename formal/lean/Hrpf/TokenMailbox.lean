@@ -8,9 +8,11 @@
 
 namespace Hrpf.TokenMailbox
 
+def fin8List : List (Fin 8) := [0, 1, 2, 3, 4, 5, 6, 7]
+
 /-- Count valid slots in an 8-element boolean validity vector. -/
 def countValid (v : Fin 8 → Bool) : Nat :=
-  (List.finRange 8).foldl (fun acc i => if v i then acc + 1 else acc) 0
+  fin8List.foldl (fun acc i => if v i then acc + 1 else acc) 0
 
 /-- Helper: folding conditional +1 over any list of length n yields <= n. -/
 theorem foldl_count_le {α : Type} (p : α → Bool) (l : List α) (acc : Nat) :
@@ -30,8 +32,8 @@ theorem foldl_count_le {α : Type} (p : α → Bool) (l : List α) (acc : Nat) :
 /-- Capacity Conservation Theorem: Any 8-slot mailbox state has at most 8 valid tokens. -/
 theorem mailbox_capacity_le_8 (v : Fin 8 → Bool) : countValid v ≤ 8 := by
   unfold countValid
-  have h := foldl_count_le v (List.finRange 8) 0
-  simp [List.length_finRange] at h
+  have h := foldl_count_le v fin8List 0
+  simp [fin8List] at h
   exact h
 
 /-- Priority-chained consumption claim: walker w may only claim a slot `s`

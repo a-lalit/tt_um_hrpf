@@ -42,11 +42,14 @@ theorem bitstuff_ones_roundtrip (stuffLen : Nat) (run : Nat) (bits : List Bool) 
   | cons b bs ih =>
     cases b with
     | false =>
-      simp [stuffOnes, destuffOnes, ih]
+      simp only [stuffOnes, destuffOnes, Bool.false_eq_true, ↓reduceIte]
+      exact congrArg (List.cons false) (ih 0)
     | true =>
       by_cases h : run + 1 = stuffLen
-      · simp [stuffOnes, destuffOnes, h, ih]
-      · simp [stuffOnes, destuffOnes, h, ih]
+      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte]
+        exact congrArg (List.cons true) (ih 0)
+      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte]
+        exact congrArg (List.cons true) (ih (run + 1))
 
 /-- Compute maximum run of consecutive `true` bits given an initial run. -/
 def maxOnesRun (cur : Nat) : List Bool → Nat
@@ -63,22 +66,18 @@ theorem bitstuff_ones_max_run (stuffLen : Nat) (hlen : 1 ≤ stuffLen)
     maxOnesRun run (stuffOnes stuffLen run bits) ≤ stuffLen := by
   induction bits generalizing run with
   | nil =>
-    simp [stuffOnes, maxOnesRun]
+    simp only [stuffOnes, maxOnesRun]
     omega
   | cons b bs ih =>
     cases b with
     | false =>
       simp only [stuffOnes, maxOnesRun, Bool.false_eq_true, ↓reduceIte]
-      have h0 : maxOnesRun 0 (stuffOnes stuffLen 0 bs) ≤ stuffLen := ih 0 (by omega)
-      omega
+      exact Nat.max_le.mpr ⟨by omega, ih 0 (by omega)⟩
     | true =>
       by_cases h : run + 1 = stuffLen
       · simp only [stuffOnes, h, ↓reduceIte, maxOnesRun, Bool.false_eq_true]
-        have h0 : maxOnesRun 0 (stuffOnes stuffLen 0 bs) ≤ stuffLen := ih 0 (by omega)
-        omega
+        exact Nat.max_le.mpr ⟨by omega, Nat.max_le.mpr ⟨by omega, ih 0 (by omega)⟩⟩
       · simp only [stuffOnes, h, ↓reduceIte, maxOnesRun]
-        have h1 : maxOnesRun (run + 1) (stuffOnes stuffLen (run + 1) bs) ≤ stuffLen :=
-          ih (run + 1) (by omega)
-        omega
+        exact Nat.max_le.mpr ⟨by omega, ih (run + 1) (by omega)⟩
 
 end Hrpf.BitStuff
