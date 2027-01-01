@@ -1,0 +1,44 @@
+name: formal
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  lean4-proofs:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install Lean 4 (elan)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Build & Verify Lean 4 Theorems (Zero-Sorry Check)
+        run: |
+          cd formal/lean
+          lake build
+          lake exe hrpf-verify
+
+  sby-formal:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install Yosys, Z3, and SymbiYosys
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq yosys z3
+          git clone --depth 1 https://github.com/YosysHQ/sby.git /tmp/sby
+          cd /tmp/sby && sudo make install
+
+      - name: Run SymbiYosys Formal Proofs
+        run: |
+          cd formal/sby
+          for f in *.sby; do
+            echo "=== Running SBY: $f ==="
+            sby -f "$f"
+          done

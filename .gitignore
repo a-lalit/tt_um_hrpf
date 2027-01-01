@@ -1,0 +1,13 @@
+# Simulation & build artifacts
+test/sim_build/
+test/results.xml
+test/*.fst
+test/*.vcd
+formal/lean/.lake/
+formal/sby/stuffer/
+formal/sby/mailbox/
+formal/sby/efpga/
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/

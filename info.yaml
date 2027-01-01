@@ -1,0 +1,61 @@
+# Tiny Tapeout project information
+yaml_version: 6
+
+project:
+  title:        "tt_um_hrpf — Hybrid Reconfigurable Protocol Fabric"
+  author:       "a-lalit"
+  discord:      ""
+  description:  "Hybrid Reconfigurable Protocol Fabric on IHP 130nm SG13G2 (8x4 tiles): Dual Hard Protocol Bit Engines (16.16 DPLL-NCO, 8-entry TX/RX LUTs, bit stuffer, unified 1-32b CRC, 16x32 FIFOs, Auto-DMA), 4-Walker 64-bit Graph/Token Control Plane with 8-slot Token CAM, 4x4 Acyclic-DAG LUT4-FF eFPGA with 1-cycle Col-3 Partial Reconfiguration, and 2KB Hard SRAM (RM_IHPSG13_1P_256x64_c2_bm_bist)."
+  language:     "Verilog"
+  clock_hz:     60000000
+
+  # Tile size on IHP SG13G2: 8x4 = 1724.16 um x 710.64 um (1.225 mm^2)
+  tiles: "8x4"
+
+  top_module:  "tt_um_hrpf"
+
+  source_files:
+    - "sram_bb.v"
+    - "hrpf_nco.v"
+    - "hrpf_crc.v"
+    - "hrpf_stuffer.v"
+    - "hrpf_fifo.v"
+    - "hrpf_sram_arbiter.v"
+    - "hrpf_token_mailbox.v"
+    - "hrpf_efpga.v"
+    - "hrpf_pinmux.v"
+    - "hrpf_pbe.v"
+    - "hrpf_gtp.v"
+    - "hrpf_spi_host.v"
+    - "project.v"
+
+pinout:
+  # Inputs
+  ui[0]: "proto_in[0]"
+  ui[1]: "proto_in[1]"
+  ui[2]: "proto_in[2]"
+  ui[3]: "proto_in[3]"
+  ui[4]: "proto_in[4] / fast_load_strap"
+  ui[5]: "host_spi_mosi"
+  ui[6]: "host_spi_sclk"
+  ui[7]: "host_spi_cs_n"
+
+  # Outputs
+  uo[0]: "proto_out[0]"
+  uo[1]: "proto_out[1]"
+  uo[2]: "proto_out[2]"
+  uo[3]: "proto_out[3]"
+  uo[4]: "proto_out[4]"
+  uo[5]: "proto_out[5]"
+  uo[6]: "proto_out[6]"
+  uo[7]: "host_spi_miso (reclaimable)"
+
+  # Bidirectional pins
+  uio[0]: "pbe0_dp / fast_nibble[0]"
+  uio[1]: "pbe0_dn / fast_nibble[1]"
+  uio[2]: "pbe1_dp / fast_nibble[2]"
+  uio[3]: "pbe1_dn / fast_nibble[3]"
+  uio[4]: "proto_bidir[4] (GTP/eFPGA)"
+  uio[5]: "proto_bidir[5] (GTP/eFPGA)"
+  uio[6]: "proto_bidir[6] (GTP/eFPGA)"
+  uio[7]: "proto_bidir[7] (GTP/eFPGA)"

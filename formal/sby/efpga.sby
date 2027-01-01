@@ -1,0 +1,15 @@
+[options]
+mode bmc
+depth 12
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv hrpf_efpga.v efpga_fv.sv
+prep -top hrpf_efpga_pr_fv
+scc -expect 0
+
+[files]
+../../src/hrpf_efpga.v
+efpga_fv.sv

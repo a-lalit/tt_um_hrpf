@@ -1,0 +1,14 @@
+[options]
+mode bmc
+depth 16
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv hrpf_token_mailbox.v mailbox_fv.sv
+prep -top hrpf_mailbox_fv
+
+[files]
+../../src/hrpf_token_mailbox.v
+mailbox_fv.sv

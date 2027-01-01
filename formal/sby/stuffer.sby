@@ -1,0 +1,14 @@
+[options]
+mode bmc
+depth 24
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv hrpf_stuffer.v stuffer_fv.sv
+prep -top hrpf_stuffer_fv
+
+[files]
+../../src/hrpf_stuffer.v
+stuffer_fv.sv
