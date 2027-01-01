@@ -15,9 +15,17 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v4
 
+      - name: Cache Lean 4 (elan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-v4.14.0-${{ runner.os }}
+
       - name: Install Lean 4 (elan)
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          fi
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
 
       - name: Build & Verify Lean 4 Theorems (Zero-Sorry Check)
@@ -32,12 +40,13 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v4
 
-      - name: Install Yosys, Yices2, Z3, and SymbiYosys
+      - name: Install YosysHQ OSS CAD Suite (yosys, sby, yices, z3, btormc)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq yosys yices2 z3
-          git clone --depth 1 https://github.com/YosysHQ/sby.git /tmp/sby
-          cd /tmp/sby && sudo make install
+          URL=$(curl -sS https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest \
+            | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print(next(a['browser_download_url'] for a in assets if 'linux-x64' in a['name'] and a['name'].endswith('.tgz')))")
+          curl -sSL "$URL" -o /tmp/oss-cad-suite.tgz
+          tar -xzf /tmp/oss-cad-suite.tgz -C /tmp
+          echo "/tmp/oss-cad-suite/bin" >> $GITHUB_PATH
 
       - name: Run SymbiYosys Formal Proofs
         run: |
