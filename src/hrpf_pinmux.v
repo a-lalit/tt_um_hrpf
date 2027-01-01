@@ -6,6 +6,7 @@
  * - 2-FF input synchronizer + optional 3-tap majority glitch filter on all 13 protocol inputs
  * - 4 bidirectional uio pairs (0,1), (2,3), (4,5), (6,7) supporting:
  *     00: HiZ, 01: Push-Pull, 10: Open-Drain, 11: Differential + SE0/SE1
+ * - All 24 output/OE pins registered on posedge clk for clean I/O timing closure
  * - Safe reset: uio_oe = 8'h00 (all bidirectional pins Hi-Z)
  */
 
@@ -27,7 +28,7 @@ module hrpf_pinmux (
     input  wire        host_cs_n,
     input  wire        host_miso,
     input  wire        reclaim_miso,
-    output wire        uo_out7,
+    output reg         uo_out7,
 
     // Configuration registers
     input  wire        glitch_filt_en,
@@ -101,16 +102,17 @@ module hrpf_pinmux (
     //   1: PBE1 (dp, dn, oe)
     //   2: GTP pin out {gtp[2*p+1], gtp[2*p]}
     //   3: eFPGA pin out {efpga[p], efpga[p]}
-    //   4: PBE0 dp on both, 5: PBE1 dp on both
     // -------------------------------------------------------------------------
     integer p;
     reg [3:0] p_src;
     reg [1:0] p_mode;
     reg       s_oe, s_dp, s_dn;
+    reg [7:0] uio_out_next;
+    reg [7:0] uio_oe_next;
 
     always @(*) begin
-        uio_out = 8'd0;
-        uio_oe  = 8'd0;
+        uio_out_next = 8'd0;
+        uio_oe_next  = 8'd0;
         for (p = 0; p < 4; p = p + 1) begin
             p_src  = uio_src_cfg[p*4 +: 4];
             p_mode = uio_mode_cfg[p*2 +: 2];
@@ -132,26 +134,26 @@ module hrpf_pinmux (
 
             case (p_mode)
                 `PIN_MODE_HIZ: begin
-                    uio_out[p*2 +: 2] = 2'b00;
-                    uio_oe[p*2 +: 2]  = 2'b00;
+                    uio_out_next[p*2 +: 2] = 2'b00;
+                    uio_oe_next[p*2 +: 2]  = 2'b00;
                 end
                 `PIN_MODE_PP: begin
-                    uio_out[p*2]     = s_dp;
-                    uio_out[p*2 + 1] = s_dn;
-                    uio_oe[p*2 +: 2] = {s_oe, s_oe};
+                    uio_out_next[p*2]     = s_dp;
+                    uio_out_next[p*2 + 1] = s_dn;
+                    uio_oe_next[p*2 +: 2] = {s_oe, s_oe};
                 end
                 `PIN_MODE_OD: begin
                     // Open-Drain: drive 0 when s_dp==0 (oe=1, out=0), release Hi-Z when s_dp==1
-                    uio_out[p*2]     = 1'b0;
-                    uio_out[p*2 + 1] = 1'b0;
-                    uio_oe[p*2]      = s_oe && !s_dp;
-                    uio_oe[p*2 + 1]  = s_oe && !s_dn;
+                    uio_out_next[p*2]     = 1'b0;
+                    uio_out_next[p*2 + 1] = 1'b0;
+                    uio_oe_next[p*2]      = s_oe && !s_dp;
+                    uio_oe_next[p*2 + 1]  = s_oe && !s_dn;
                 end
                 `PIN_MODE_DIFF: begin
                     // Differential + SE0/SE1: exact (s_dp, s_dn) driven when s_oe==1
-                    uio_out[p*2]     = s_dp;
-                    uio_out[p*2 + 1] = s_dn;
-                    uio_oe[p*2 +: 2] = {s_oe, s_oe};
+                    uio_out_next[p*2]     = s_dp;
+                    uio_out_next[p*2 + 1] = s_dn;
+                    uio_oe_next[p*2 +: 2] = {s_oe, s_oe};
                 end
             endcase
         end
@@ -162,32 +164,49 @@ module hrpf_pinmux (
     // -------------------------------------------------------------------------
     integer o;
     reg [3:0] o_src;
+    reg [6:0] uo_proto_out_next;
+
     always @(*) begin
-        uo_proto_out = 7'd0;
+        uo_proto_out_next = 7'd0;
         for (o = 0; o < 7; o = o + 1) begin
             o_src = uo_src_cfg[o*4 +: 4];
             case (o_src)
-                4'd0: uo_proto_out[o] = pbe0_tx_dp;
-                4'd1: uo_proto_out[o] = pbe0_tx_dn;
-                4'd2: uo_proto_out[o] = pbe1_tx_dp;
-                4'd3: uo_proto_out[o] = pbe1_tx_dn;
-                4'd4: uo_proto_out[o] = efpga_pin_out[0];
-                4'd5: uo_proto_out[o] = efpga_pin_out[1];
-                4'd6: uo_proto_out[o] = efpga_pin_out[2];
-                4'd7: uo_proto_out[o] = efpga_pin_out[3];
-                4'd8: uo_proto_out[o] = gtp_pin_out[0];
-                4'd9: uo_proto_out[o] = gtp_pin_out[1];
-                4'd10: uo_proto_out[o] = gtp_pin_out[2];
-                4'd11: uo_proto_out[o] = gtp_pin_out[3];
-                4'd12: uo_proto_out[o] = pbe0_tx_oe;
-                4'd13: uo_proto_out[o] = pbe1_tx_oe;
-                default: uo_proto_out[o] = 1'b0;
+                4'd0: uo_proto_out_next[o] = pbe0_tx_dp;
+                4'd1: uo_proto_out_next[o] = pbe0_tx_dn;
+                4'd2: uo_proto_out_next[o] = pbe1_tx_dp;
+                4'd3: uo_proto_out_next[o] = pbe1_tx_dn;
+                4'd4: uo_proto_out_next[o] = efpga_pin_out[0];
+                4'd5: uo_proto_out_next[o] = efpga_pin_out[1];
+                4'd6: uo_proto_out_next[o] = efpga_pin_out[2];
+                4'd7: uo_proto_out_next[o] = efpga_pin_out[3];
+                4'd8: uo_proto_out_next[o] = gtp_pin_out[0];
+                4'd9: uo_proto_out_next[o] = gtp_pin_out[1];
+                4'd10: uo_proto_out_next[o] = gtp_pin_out[2];
+                4'd11: uo_proto_out_next[o] = gtp_pin_out[3];
+                4'd12: uo_proto_out_next[o] = pbe0_tx_oe;
+                4'd13: uo_proto_out_next[o] = pbe1_tx_oe;
+                default: uo_proto_out_next[o] = 1'b0;
             endcase
         end
     end
 
     // Reclaimable uo_out[7]: host_miso when cs_n==0, else efpga_pin_out[3] if reclaim_miso==1
-    assign uo_out7 = (!host_cs_n || !reclaim_miso) ? host_miso : efpga_pin_out[3];
+    wire uo_out7_next = (!host_cs_n || !reclaim_miso) ? host_miso : efpga_pin_out[3];
+
+    // Output registers (isolates all 24 output/OE pins from internal combinational logic)
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            uo_proto_out <= 7'd0;
+            uio_out      <= 8'd0;
+            uio_oe       <= 8'd0;
+            uo_out7      <= 1'b0;
+        end else begin
+            uo_proto_out <= uo_proto_out_next;
+            uio_out      <= uio_out_next;
+            uio_oe       <= uio_oe_next;
+            uo_out7      <= uo_out7_next;
+        end
+    end
 
 endmodule
 
