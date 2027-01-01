@@ -20,33 +20,40 @@ def stuffOnes (stuffLen : Nat) (run : Nat) : List Bool → List Bool
     else
       false :: stuffOnes stuffLen 0 bs
 
-/-- Ones-only bit destuffer: drops the stuffed `false` after `stuffLen` consecutive `true`s. -/
-def destuffOnes (stuffLen : Nat) (run : Nat) : List Bool → List Bool
+/-- Ones-only bit destuffer (structurally recursive, mirrors RTL `expect_stuff` state):
+    drops the stuffed `false` bit immediately following `stuffLen` consecutive `true`s. -/
+def destuffOnesAux (stuffLen : Nat) (run : Nat) (skip : Bool) : List Bool → List Bool
   | [] => []
   | b :: bs =>
-    if b then
+    if skip then
+      destuffOnesAux stuffLen 0 false bs
+    else if b then
       if run + 1 = stuffLen then
-        true :: destuffOnes stuffLen 0 bs.tail
+        true :: destuffOnesAux stuffLen 0 true bs
       else
-        true :: destuffOnes stuffLen (run + 1) bs
+        true :: destuffOnesAux stuffLen (run + 1) false bs
     else
-      false :: destuffOnes stuffLen 0 bs
+      false :: destuffOnesAux stuffLen 0 false bs
+
+def destuffOnes (stuffLen : Nat) (run : Nat) (bits : List Bool) : List Bool :=
+  destuffOnesAux stuffLen run false bits
 
 /-- Exact round-trip invertibility for ALL stuffLen >= 1 and ALL payloads. -/
 theorem bitstuff_ones_roundtrip (stuffLen : Nat) (run : Nat) (bits : List Bool) :
     destuffOnes stuffLen run (stuffOnes stuffLen run bits) = bits := by
+  unfold destuffOnes
   induction bits generalizing run with
   | nil => rfl
   | cons b bs ih =>
     cases b with
     | false =>
-      simp only [stuffOnes, destuffOnes, Bool.false_eq_true, ↓reduceIte]
+      simp only [stuffOnes, destuffOnesAux, Bool.false_eq_true, ↓reduceIte]
       exact congrArg (List.cons false) (ih 0)
     | true =>
       by_cases h : run + 1 = stuffLen
-      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte, List.tail_cons]
+      · simp only [stuffOnes, destuffOnesAux, h, ↓reduceIte, Bool.false_eq_true]
         exact congrArg (List.cons true) (ih 0)
-      · simp only [stuffOnes, destuffOnes, h, ↓reduceIte]
+      · simp only [stuffOnes, destuffOnesAux, h, ↓reduceIte, Bool.false_eq_true]
         exact congrArg (List.cons true) (ih (run + 1))
 
 /-- Compute maximum run of consecutive `true` bits given an initial run. -/
