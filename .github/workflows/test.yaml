@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   sim:
     runs-on: ubuntu-24.04
@@ -11,7 +15,7 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v4
 
-      - name: Install Icarus Verilog & Verilator
+      - name: Install Icarus Verilog, Verilator & Yosys
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq iverilog verilator yosys
@@ -33,9 +37,9 @@ jobs:
             src/hrpf_efpga.v src/hrpf_pinmux.v src/hrpf_pbe.v src/hrpf_gtp.v \
             src/hrpf_spi_host.v src/project.v
 
-      - name: Yosys Synthesis & Zero-Loop (SCC) Check
+      - name: Yosys Synth Checks (Zero Conflicts & Zero Combinational Loops)
         run: |
-          yosys -q -p "read_verilog -Isrc src/sram_bb.v src/hrpf_nco.v src/hrpf_crc.v src/hrpf_stuffer.v src/hrpf_fifo.v src/hrpf_sram_arbiter.v src/hrpf_token_mailbox.v src/hrpf_efpga.v src/hrpf_pinmux.v src/hrpf_pbe.v src/hrpf_gtp.v src/hrpf_spi_host.v src/project.v; hierarchy -check -top tt_um_hrpf; proc; opt; scc -expect 0"
+          yosys -q -p "read_verilog -Isrc src/sram_bb.v src/hrpf_nco.v src/hrpf_crc.v src/hrpf_stuffer.v src/hrpf_fifo.v src/hrpf_sram_arbiter.v src/hrpf_token_mailbox.v src/hrpf_efpga.v src/hrpf_pinmux.v src/hrpf_pbe.v src/hrpf_gtp.v src/hrpf_spi_host.v src/project.v; hierarchy -check -top tt_um_hrpf; proc; check -assert; opt; scc -expect 0"
 
       - name: Run Black-Box Pin-Level Cocotb Suite
         run: |

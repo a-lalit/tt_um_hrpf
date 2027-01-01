@@ -1,9 +1,9 @@
 [options]
 mode bmc
-depth 6
+depth 8
 
 [engines]
-smtbmc z3
+smtbmc yices
 
 [script]
 read -formal -sv hrpf_token_mailbox.v mailbox_fv.sv

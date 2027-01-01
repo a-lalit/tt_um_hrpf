@@ -1,5 +1,5 @@
 export PYTHONPATH := $(PWD):$(PYTHONPATH)
-# Makefile for tt_um_hrpf Cocotb RTL & Gate-Level Simulation
+# Makefile for tt_um_hrpf Cocotb RTL & Gate-Level Simulation (IHP SG13CMOS5L)
 
 SIM ?= icarus
 FST ?= -fst
@@ -21,7 +21,7 @@ PROJECT_SOURCES = \
 	hrpf_spi_host.v \
 	project.v
 
-# Behavioral model of IHP SG13G2 256x64 SRAM macro (for both RTL and GL sim)
+# Behavioral model of IHP 256x64 SRAM macro (for both RTL and GL sim)
 SRAM_MODEL = \
 	$(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(PWD)/sram_model/RM_IHPSG13_1P_256x64_c2_bm_bist.v
@@ -38,7 +38,7 @@ else
 
 SIM_BUILD = sim_build/gl
 COMPILE_ARGS += -DGL_TEST
-PDK ?= ihp-sg13g2
+PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v
