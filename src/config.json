@@ -15,7 +15,8 @@
   "meta": {
     "flow": "Classic",
     "substituting_steps": {
-      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes"
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": null
     }
   },
 
@@ -67,14 +68,14 @@
   "RIGHT_MARGIN_MULT": 6,
   "FP_SIZING": "absolute",
   "GRT_ALLOW_CONGESTION": 1,
-  "IO_PIN_H_LENGTH": 2,
-  "IO_PIN_V_LENGTH": 2,
-  "PDN_VPITCH": 44.96,
-  "PDN_VWIDTH": 2.1,
-  "PDN_VSPACING": 3.52,
-  "PDN_VOFFSET": 6.15,
+  "FP_IO_HLENGTH": 2,
+  "FP_IO_VLENGTH": 2,
+  "FP_PDN_VPITCH": 44.96,
+  "FP_PDN_VWIDTH": 2.1,
+  "FP_PDN_VSPACING": 3.52,
+  "FP_PDN_VOFFSET": 6.15,
   "RUN_CTS": 1,
-  "PDN_MULTILAYER": 0,
+  "FP_PDN_MULTILAYER": 0,
   "MAGIC_DEF_LABELS": 0,
   "MAGIC_WRITE_LEF_PINONLY": 1
 }
