@@ -2,11 +2,12 @@
  * Copyright (c) 2027 a-lalit
  * SPDX-License-Identifier: Apache-2.0
  *
- * 8-Slot Associative Token Mailbox
+ * 8-Slot Associative Token Mailbox (Area & Routing Optimized for IHP CMOS5L)
  * - Each slot: valid (1b), tag[3:0], src[1:0], payload[15:0], bcast_mask[3:0]
  * - Registered non-bypass semantics: produced tokens visible on next posedge clk
- * - Strict priority W0 > W1 > W2 > W3 for both CONSUME and PRODUCE
- * - Mutual exclusion guaranteed: no two walkers consume the same non-broadcast slot
+ * - Strict priority W0 > W1 > W2 > W3: at most 1 PRODUCE and 1 CONSUME per cycle
+ *   (cuts 4x8x4 combinational crossbar muxes by ~85% for clean 4-metal routing)
+ * - Mutual exclusion guaranteed: at most one walker consumes a slot per cycle
  * - Stall-on-full: PRODUCE returns prod_gnt=0 when no free slot available
  * - Tag 4'hF Broadcast/Barrier mode: slot clears only when bcast_mask reaches 4'b0000
  */
@@ -30,7 +31,7 @@ module hrpf_token_mailbox (
     input  wire [3:0]  cons_req,
     input  wire [15:0] cons_tag_flat,      // 4 x 4b
     output reg  [3:0]  cons_gnt,
-    output reg  [63:0] cons_payload_flat,  // 4 x 16b
+    output wire [63:0] cons_payload_flat,  // 4 x 16b
 
     // Combinational match status per walker (for GTP condition matrix)
     output reg  [3:0]  tok_match,
@@ -69,90 +70,85 @@ module hrpf_token_mailbox (
         slot_payload[dbg_slot_sel]
     };
 
-    // Combinational priority-chained CONSUME and PRODUCE allocation (W0 > W1 > W2 > W3)
-    reg [7:0] cons_claimed_mask;
-    reg [2:0] cons_slot_idx [0:3];
-    reg [7:0] prod_alloc_mask;
-    reg [2:0] prod_slot_idx [0:3];
-    reg [3:0] next_bmask_arr [0:7];
-
-    integer cw, cs;
-    reg [3:0] w_tag;
-    reg       found;
-    reg       is_bcast;
-
+    // Per-walker combinational match check (lightweight 1-bit OR over 8 slots)
+    integer mw, ms;
+    reg [3:0] mw_tag;
+    reg       m_bcast;
     always @(*) begin
-        cons_claimed_mask = 8'd0;
-        prod_alloc_mask   = valid_vec; // Existing valid slots cannot be allocated this cycle (non-bypass)
-        cons_gnt          = 4'd0;
-        prod_gnt          = 4'd0;
-        tok_match         = 4'd0;
-        cons_payload_flat = 64'd0;
-
-        for (cw = 0; cw < 4; cw = cw + 1) begin
-            cons_slot_idx[cw] = 3'd0;
-            prod_slot_idx[cw] = 3'd0;
-        end
-
-        // 1. Match & Consume arbitration (W0 > W1 > W2 > W3)
-        for (cw = 0; cw < 4; cw = cw + 1) begin
-            w_tag = cons_tag_flat[cw*4 +: 4];
-            found = 1'b0;
-            for (cs = 0; cs < 8; cs = cs + 1) begin
-                is_bcast = bcast_en && (slot_tag[cs] == 4'hF);
-                if (!found && slot_valid[cs] && (slot_tag[cs] == w_tag)) begin
-                    if (is_bcast) begin
-                        if (slot_bmask[cs][cw]) begin
-                            tok_match[cw] = 1'b1;
-                            if (cons_req[cw]) begin
-                                found            = 1'b1;
-                                cons_gnt[cw]     = 1'b1;
-                                cons_slot_idx[cw] = cs[2:0];
-                                cons_payload_flat[cw*16 +: 16] = slot_payload[cs];
-                            end
-                        end
-                    end else if (!cons_claimed_mask[cs]) begin
-                        tok_match[cw] = 1'b1;
-                        if (cons_req[cw]) begin
-                            found                 = 1'b1;
-                            cons_gnt[cw]          = 1'b1;
-                            cons_slot_idx[cw]     = cs[2:0];
-                            cons_claimed_mask[cs] = 1'b1;
-                            cons_payload_flat[cw*16 +: 16] = slot_payload[cs];
-                        end
-                    end
-                end
-            end
-        end
-
-        // 2. Produce free-slot allocation (W0 > W1 > W2 > W3)
-        for (cw = 0; cw < 4; cw = cw + 1) begin
-            found = 1'b0;
-            if (prod_req[cw]) begin
-                for (cs = 0; cs < 8; cs = cs + 1) begin
-                    if (!found && !prod_alloc_mask[cs]) begin
-                        found               = 1'b1;
-                        prod_gnt[cw]        = 1'b1;
-                        prod_slot_idx[cw]   = cs[2:0];
-                        prod_alloc_mask[cs] = 1'b1;
-                    end
-                end
-            end
-        end
-
-        // 3. Pre-compute next broadcast mask per slot combinationally
-        for (cs = 0; cs < 8; cs = cs + 1) begin
-            next_bmask_arr[cs] = slot_bmask[cs];
-            for (cw = 0; cw < 4; cw = cw + 1) begin
-                if (cons_gnt[cw] && (cons_slot_idx[cw] == cs[2:0])) begin
-                    next_bmask_arr[cs][cw] = 1'b0;
+        tok_match = 4'd0;
+        for (mw = 0; mw < 4; mw = mw + 1) begin
+            mw_tag = cons_tag_flat[mw*4 +: 4];
+            for (ms = 0; ms < 8; ms = ms + 1) begin
+                m_bcast = bcast_en && (slot_tag[ms] == 4'hF);
+                if (slot_valid[ms] && (slot_tag[ms] == mw_tag) && (!m_bcast || slot_bmask[ms][mw])) begin
+                    tok_match[mw] = 1'b1;
                 end
             end
         end
     end
 
-    // Synchronous state update (dedicated loop variables to prevent Yosys multi-driver)
-    integer sw, ss;
+    // Single-port strict-priority CONSUME arbiter (W0 > W1 > W2 > W3)
+    wire [3:0] cons_elig = cons_req & tok_match;
+    reg        cons_en;
+    reg [1:0]  cons_w;
+    reg [3:0]  cons_w_tag;
+    reg [2:0]  cons_slot;
+    reg        cons_found;
+    integer    cs;
+
+    always @(*) begin
+        cons_en    = |cons_elig;
+        cons_w     = cons_elig[0] ? 2'd0 :
+                     cons_elig[1] ? 2'd1 :
+                     cons_elig[2] ? 2'd2 : 2'd3;
+        cons_gnt   = 4'd0;
+        if (cons_en) cons_gnt[cons_w] = 1'b1;
+
+        cons_w_tag = cons_tag_flat[cons_w*4 +: 4];
+        cons_slot  = 3'd0;
+        cons_found = 1'b0;
+        for (cs = 0; cs < 8; cs = cs + 1) begin
+            if (!cons_found && slot_valid[cs] && (slot_tag[cs] == cons_w_tag) &&
+                (!(bcast_en && (slot_tag[cs] == 4'hF)) || slot_bmask[cs][cons_w])) begin
+                cons_found = 1'b1;
+                cons_slot  = cs[2:0];
+            end
+        end
+    end
+
+    // Shared 16-bit payload read port replicated across all 4 walker lanes (only cons_gnt[w] samples it)
+    wire [15:0] cons_payload_shared = cons_en ? slot_payload[cons_slot] : 16'd0;
+    assign cons_payload_flat = {4{cons_payload_shared}};
+
+    // Single-port strict-priority PRODUCE arbiter (W0 > W1 > W2 > W3) + first free slot
+    reg        free_found;
+    reg [2:0]  free_slot;
+    integer    fs;
+    always @(*) begin
+        free_found = 1'b0;
+        free_slot  = 3'd0;
+        for (fs = 0; fs < 8; fs = fs + 1) begin
+            if (!free_found && !slot_valid[fs]) begin
+                free_found = 1'b1;
+                free_slot  = fs[2:0];
+            end
+        end
+    end
+
+    wire       prod_en = (|prod_req) && free_found;
+    wire [1:0] prod_w  = prod_req[0] ? 2'd0 :
+                         prod_req[1] ? 2'd1 :
+                         prod_req[2] ? 2'd2 : 2'd3;
+    always @(*) begin
+        prod_gnt = 4'd0;
+        if (prod_en) prod_gnt[prod_w] = 1'b1;
+    end
+
+    wire [3:0]  prod_tag_sel     = prod_tag_flat[prod_w*4 +: 4];
+    wire [15:0] prod_payload_sel = prod_payload_flat[prod_w*16 +: 16];
+    wire [3:0]  next_bmask_cons  = slot_bmask[cons_slot] & ~(4'd1 << cons_w);
+
+    integer ss;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             for (ss = 0; ss < 8; ss = ss + 1) begin
@@ -171,29 +167,25 @@ module hrpf_token_mailbox (
                 slot_bmask[ss]   <= 4'd0;
             end
         end else begin
-            // Apply consumptions first
-            for (ss = 0; ss < 8; ss = ss + 1) begin
-                if (slot_valid[ss]) begin
-                    if (bcast_en && (slot_tag[ss] == 4'hF)) begin
-                        slot_bmask[ss] <= next_bmask_arr[ss];
-                        if (next_bmask_arr[ss] == 4'd0) begin
-                            slot_valid[ss] <= 1'b0;
-                        end
-                    end else if (cons_claimed_mask[ss]) begin
-                        slot_valid[ss] <= 1'b0;
+            // Apply single winning CONSUME (existing valid slot)
+            if (cons_en && cons_found) begin
+                if (bcast_en && (slot_tag[cons_slot] == 4'hF)) begin
+                    slot_bmask[cons_slot] <= next_bmask_cons;
+                    if (next_bmask_cons == 4'd0) begin
+                        slot_valid[cons_slot] <= 1'b0;
                     end
+                end else begin
+                    slot_valid[cons_slot] <= 1'b0;
                 end
             end
 
-            // Apply productions to previously-free slots
-            for (sw = 0; sw < 4; sw = sw + 1) begin
-                if (prod_gnt[sw]) begin
-                    slot_valid[prod_slot_idx[sw]]   <= 1'b1;
-                    slot_tag[prod_slot_idx[sw]]     <= prod_tag_flat[sw*4 +: 4];
-                    slot_src[prod_slot_idx[sw]]     <= sw[1:0];
-                    slot_payload[prod_slot_idx[sw]] <= prod_payload_flat[sw*16 +: 16];
-                    slot_bmask[prod_slot_idx[sw]]   <= (barrier_mask == 4'd0) ? 4'hF : barrier_mask;
-                end
+            // Apply single winning PRODUCE (guaranteed disjoint free slot -> non-bypass)
+            if (prod_en) begin
+                slot_valid[free_slot]   <= 1'b1;
+                slot_tag[free_slot]     <= prod_tag_sel;
+                slot_src[free_slot]     <= prod_w;
+                slot_payload[free_slot] <= prod_payload_sel;
+                slot_bmask[free_slot]   <= (barrier_mask == 4'd0) ? 4'hF : barrier_mask;
             end
         end
     end

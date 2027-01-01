@@ -169,14 +169,14 @@ module hrpf_pbe (
     assign tx_fifo_din  = csr_tx_push ? csr_wdata : dma_tx_din;
     assign rx_fifo_pop  = csr_rx_pop  || dma_rx_pop;
 
-    wire [3:0] tx_fifo_level_i, tx_fifo_free_i;
-    wire [3:0] rx_fifo_level_i, rx_fifo_free_i;
-    assign tx_fifo_level = {1'b0, tx_fifo_level_i};
-    assign tx_fifo_free  = {1'b0, tx_fifo_free_i};
-    assign rx_fifo_level = {1'b0, rx_fifo_level_i};
-    assign rx_fifo_free  = {1'b0, rx_fifo_free_i};
+    wire [2:0] tx_fifo_level_i, tx_fifo_free_i;
+    wire [2:0] rx_fifo_level_i, rx_fifo_free_i;
+    assign tx_fifo_level = {2'b00, tx_fifo_level_i};
+    assign tx_fifo_free  = {2'b00, tx_fifo_free_i};
+    assign rx_fifo_level = {2'b00, rx_fifo_level_i};
+    assign rx_fifo_free  = {2'b00, rx_fifo_free_i};
 
-    hrpf_fifo #(.WIDTH(32), .DEPTH(8), .ADDR_W(3)) u_tx_fifo (
+    hrpf_fifo #(.WIDTH(32), .DEPTH(4), .ADDR_W(2)) u_tx_fifo (
         .clk  (clk),
         .rst_n(rst_n && !srst),
         .flush(tx_flush_pulse),
@@ -190,7 +190,7 @@ module hrpf_pbe (
         .free (tx_fifo_free_i)
     );
 
-    hrpf_fifo #(.WIDTH(32), .DEPTH(8), .ADDR_W(3)) u_rx_fifo (
+    hrpf_fifo #(.WIDTH(32), .DEPTH(4), .ADDR_W(2)) u_rx_fifo (
         .clk  (clk),
         .rst_n(rst_n && !srst),
         .flush(rx_flush_pulse),
